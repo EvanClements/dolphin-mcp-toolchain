@@ -1,0 +1,35 @@
+name: build
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Felk/dolphin ref (branch or tag)"
+        default: master
+
+jobs:
+  build:
+    # Same base as .devcontainer/Dockerfile: the validated environment. A longer
+    # timeout is expected — a full build is ~10 min on 20 cores, ~60 on 2.
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    container:
+      image: archlinux:latest
+      options: --shm-size=2g
+    env:
+      SKIP_MCP_REGISTRATION: "1"
+      DOLPHIN_REF: ${{ inputs.ref }}
+    steps:
+      - name: deps
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git cmake ninja pkgconf python \
+            qt6-base sdl2-compat libusb libevdev bluez-libs alsa-lib libpulse ffmpeg \
+            miniupnpc curl libx11 libxrandr libxi libxext libegl mesa libdrm libdecor \
+            pipewire zstd xz enet hidapi vulkan-headers nodejs npm jq
+      - uses: actions/checkout@v4
+      - name: build dolphin + mcp-dolphin
+        run: ./setup.sh build
+      - name: assert scripting is linked
+        run: |
+          "$HOME/.local/opt/dolphin-scripting/bin/dolphin-emu" --version
+          ldd "$HOME/.local/opt/dolphin-scripting/bin/dolphin-emu" | grep -i libpython

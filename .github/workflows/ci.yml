@@ -1,0 +1,29 @@
+name: ci
+
+# Fast checks only: this repo is glue, and the expensive thing (a full Dolphin
+# build) is in build.yml behind workflow_dispatch.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: bash syntax
+        run: bash -n setup.sh
+      - name: shellcheck
+        run: shellcheck --severity=warning setup.sh || true
+      - name: PKGBUILDs parse
+        run: for f in packaging/PKGBUILD packaging/PKGBUILD.mcp-dolphin; do bash -n "$f"; done
+      - name: node syntax
+        run: node --check smoke.mjs
+      - name: docs present
+        run: |
+          test -f README.md
+          test -f skills/dolphin-mcp/SKILL.md
+          test -f packaging/README.md
+          test -f .devcontainer/Dockerfile
+          echo ok

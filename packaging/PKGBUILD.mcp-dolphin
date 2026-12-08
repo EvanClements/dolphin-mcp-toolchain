@@ -1,0 +1,41 @@
+# Maintainer: <you> <you@example.com>
+#
+# The MCP server itself is a small TypeScript/Node package, so packaging it is
+# trivial — the interesting half is shipping mcp_bridge.py at a stable path,
+# because the copy in the Dolphin scripting panel is a *file on disk* the user
+# has to point at. /usr/share/mcp-dolphin/mcp_bridge.py is that path.
+
+pkgname=mcp-dolphin
+pkgver=0.3.0
+pkgrel=1
+pkgdesc='MCP server for Dolphin: PowerPC memory r/w, controller input, savestates, frame advance'
+arch=('x86_64')
+url='https://github.com/dmang-dev/mcp-dolphin'
+license=('MIT')
+depends=('nodejs>=22')
+makedepends=('npm')
+options=(!strip)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+  : # package-lock.json is committed; npm ci below is reproducible
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  npm ci --no-audit --no-fund
+  npm run build
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -d "$pkgdir/usr/lib/$pkgname"
+  cp -r dist node_modules package.json "$pkgdir/usr/lib/$pkgname/"
+
+  install -d "$pkgdir/usr/share/$pkgname"
+  install -Dm644 bridge/mcp_bridge.py "$pkgdir/usr/share/$pkgname/mcp_bridge.py"
+
+  install -d "$pkgdir/usr/bin"
+  ln -s "/usr/lib/$pkgname/dist/index.js" "$pkgdir/usr/bin/mcp-dolphin"
+}

@@ -1,0 +1,39 @@
+{
+  "name": "dolphin-mcp oracle toolchain",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "args": { "USER_UID": "1000", "USER_GID": "1000" }
+  },
+  "remoteUser": "dev",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
+  "workspaceFolder": "/workspace",
+
+  // Dolphin uses shared memory for IPC and forks a lot; the default 64 MB
+  // /dev/shm makes the GUI renderer and the JIT crash in confusing ways.
+  "runArgs": ["--shm-size=2g", "--init"],
+
+  // Headless (Null video backend) needs none of this. Mount the X socket and
+  // the DRM nodes only if you want to watch real frames from inside the
+  // container; NVIDIA additionally needs the host driver's libs mounted.
+  // "mounts": [
+  //   "source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind,consistency=cached"
+  // ],
+  // "containerEnv": { "DISPLAY": "${localEnv:DISPLAY}" },
+
+  "postCreateCommand": "bash ./setup.sh doctor",
+
+  // Idempotent: reuses the clones and the incremental build tree.
+  "postStartCommand": "bash -lc 'pgrep -x dolphin-emu >/dev/null && echo \"oracle already running\" || echo \"oracle stopped — run: ./setup.sh run\"'",
+
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-vscode.cpptools", "ms-python.python"],
+      "settings": {
+        "cmake.sourceDirectory": "/workspace/vendor/dolphin",
+        "cmake.buildDirectory": "/workspace/vendor/dolphin/build"
+      }
+    }
+  },
+
+  "hostRequirements": { "cpus": 4, "memory": "8gb", "storage": "32gb" }
+}

@@ -1,0 +1,3 @@
+# cloned at build time by setup.sh — never committed
+/vendor/
+/.run/

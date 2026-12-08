@@ -1,0 +1,76 @@
+# Maintainer: <you> <you@example.com>
+#
+# Source package for Felk's Dolphin fork (Python scripting → mcp_bridge.py).
+# Installs to /usr, which is what the scripting fork needs for its Sys data:
+#   DATA_DIR is baked at configure time as <prefix>/share/dolphin-emu/, so the
+#   Sys folder must land in /usr/share/dolphin-emu/sys. Building with the default
+#   prefix (/usr/local) and forgetting `datadir` is the #1 "Illegal instruction"
+#   crash on first run — Dolphin panics when it cannot load Data/Sys.
+#
+# Named dolphin-scripting-git on purpose: it must not shadow Arch's dolphin-emu.
+# Everything outside this file (flags, patch set, verification) lives in
+# setup.sh so the two cannot drift.
+
+pkgname=dolphin-scripting-git
+pkgver=r24371.a22afcb10b
+pkgrel=1
+pkgdesc='GameCube/Wii emulator, Felk fork with Python scripting (mcp-dolphin bridge compatible)'
+arch=('x86_64')
+url='https://github.com/Felk/dolphin'
+license=('GPL-2.0-or-later')
+depends=(
+  qt6-base python sdl2-compat libusb libevdev bluez-libs
+  alsa-lib libpulse ffmpeg miniupnpc curl
+  libx11 libxrandr libxi libegl libglvnd libdrm libdecor
+  pipewire zstd xz enet hidapi
+)
+makedepends=(git cmake ninja pkgconf python python-setuptools)
+conflicts=('dolphin-emu' 'dolphin-emu-git')
+provides=('dolphin-emu')
+options=(!lto)
+source=("$pkgname::git+$url#branch=master")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$pkgname"
+  local rev
+  rev=$(git rev-list --count HEAD)
+  printf 'r%s.%s' "$rev" "$(git rev-parse --short=10 HEAD)"
+}
+
+prepare() {
+  cd "$pkgname"
+  git submodule update --init --recursive --depth 1
+}
+
+build() {
+  # Mirrors setup.sh. See the comment block there for why each
+  # switch exists; the short version is that this tree predates cmake 4, glibc
+  # 2.39 (libiconv/mbrtowc), pipewire 1.4 (bundled SDL) and Qt 6.9 (private qpa
+  # includes), so a rolling distro needs all of them.
+  local -a flags=(
+    -DCMAKE_BUILD_TYPE=Release
+    -DCMAKE_INSTALL_PREFIX=/usr
+    -Ddatadir=/usr/share/dolphin-emu
+    -DENABLE_TESTS=OFF
+    -DENABLE_ANALYTICS=OFF
+    -DUSE_DISCORD_PRESENCE=OFF
+    -DUSE_SYSTEM_LIBS=OFF            # pin vendored deps; system fmt 12 breaks the tree
+    -DUSE_SYSTEM_ICONV=ON            # glibc iconv; bundled 1.14 clashes with mbrtowc
+    -DUSE_SYSTEM_SDL2=ON             # bundled SDL 2.30.9 breaks on pipewire >= 1.4
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+  )
+  local qtver private
+  qtver=$(pkg-config --modversion Qt6Gui)
+  private="/usr/include/qt6/QtGui/$qtver/QtGui"
+  [[ -d $private ]] && flags+=(-DQt6Gui_PRIVATE_INCLUDE_DIRS="$private")
+
+  cmake -S "$pkgname" -B build -G Ninja "${flags[@]}"
+  cmake --build build -j "$(nproc)"
+}
+
+package() {
+  # Dolphin's own install rules already drop the desktop file, the icon, the
+  # manpages and Data/Sys (-> /usr/share/dolphin-emu/sys). Nothing to add.
+  DESTDIR="$pkgdir" cmake --install build
+}
